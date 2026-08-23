@@ -76,6 +76,82 @@ export interface GiaMonitoringDetails {
   }>
 }
 
+export type SetupRiskClass = 'No Risk Flag' | 'At Risk'
+
+export interface SetupPerformanceIndicator {
+  /** Feature label used by the Random Forest model. */
+  label: string
+  baseline: number
+  current: number
+  target: number
+  unit: string
+  /** Higher current value is favorable when true. */
+  higherIsBetter: boolean
+}
+
+export interface SetupRiskContributor {
+  /** TreeSHAP feature label. */
+  indicator: string
+  /** Relative SHAP contribution (0-100). */
+  impact: number
+  /** Whether the indicator pushed the prediction toward risk or safety. */
+  direction: 'increases-risk' | 'reduces-risk'
+  note: string
+}
+
+export interface SetupMonitoringDetails {
+  // Assignment & enterprise profile
+  assignedFocal: string
+  assignedStaff: string
+  sscpUnit: string
+  sector: string
+  msmeLevel: 'Micro' | 'Small' | 'Medium'
+  location: string
+  implementationStart: string
+  implementationEnd: string
+  durationMonths: number
+  // Quarterly implementation monitoring
+  reportingPeriod: string
+  targetProgress: number
+  latestVisit: {
+    date: string
+    officer: string
+    status: 'Validated' | 'For validation' | 'Pending'
+  }
+  nextMonitoring: string
+  // MSME performance indicators (Random Forest features)
+  indicators: SetupPerformanceIndicator[]
+  // Monthly repayment monitoring (SETUP is refundable)
+  repayment: {
+    totalRefund: number
+    refundedToDate: number
+    monthlyAmortization: number
+    startDate: string
+    endDate: string
+    status: 'Current' | 'Behind' | 'Fully paid'
+    missedPayments: number
+    lastPayment: { date: string; amount: number }
+  }
+  // Compliance & submissions
+  submissions: Array<{
+    label: string
+    status: 'Submitted' | 'Due soon' | 'Overdue'
+    due: string
+  }>
+  // Random Forest intervention-risk assessment
+  riskAssessment: {
+    classification: SetupRiskClass
+    confidence: number
+    forPeriod: string
+    generatedOn: string
+    contributors: SetupRiskContributor[]
+    reviewStatus: 'Pending focal review' | 'Reviewed' | 'Intervention scheduled'
+  }
+  // Focal follow-up
+  concern: string
+  recommendedAction: string
+}
+
 export interface ProjectRecord {
   budget: number
   compliance: 'Compliant' | 'Due soon' | 'Overdue'
@@ -86,6 +162,7 @@ export interface ProjectRecord {
   program: Program
   progress: number
   gia?: GiaMonitoringDetails
+  setup?: SetupMonitoringDetails
   status: 'Active' | 'At risk' | 'Completed'
   title: string
   used: number
@@ -310,6 +387,111 @@ export const projectRecords: ProjectRecord[] = [
     dueDate: 'Jul 5, 2026',
     budget: 1250000,
     used: 980000,
+    setup: {
+      assignedFocal: 'Maria Santos',
+      assignedStaff: 'Kenneth Abella',
+      sscpUnit: 'SSCP - Food Processing Cluster',
+      sector: 'Food & Beverage Processing',
+      msmeLevel: 'Small',
+      location: 'Mati City, Davao Oriental',
+      implementationStart: 'Feb 3, 2026',
+      implementationEnd: 'Feb 2, 2028',
+      durationMonths: 24,
+      reportingPeriod: 'Q2 2026 (Apr-Jun)',
+      targetProgress: 75,
+      latestVisit: {
+        date: 'Jun 20, 2026',
+        officer: 'Kenneth Abella',
+        status: 'Validated',
+      },
+      nextMonitoring: 'Sep 30, 2026',
+      indicators: [
+        {
+          label: 'Monthly gross sales',
+          baseline: 320000,
+          current: 468000,
+          target: 500000,
+          unit: 'PHP',
+          higherIsBetter: true,
+        },
+        {
+          label: 'Employment generated',
+          baseline: 8,
+          current: 14,
+          target: 15,
+          unit: 'workers',
+          higherIsBetter: true,
+        },
+        {
+          label: 'Production volume',
+          baseline: 4200,
+          current: 6900,
+          target: 7500,
+          unit: 'bottles/mo',
+          higherIsBetter: true,
+        },
+        {
+          label: 'Equipment utilization',
+          baseline: 0,
+          current: 82,
+          target: 85,
+          unit: '%',
+          higherIsBetter: true,
+        },
+      ],
+      repayment: {
+        totalRefund: 1250000,
+        refundedToDate: 520000,
+        monthlyAmortization: 52000,
+        startDate: 'Apr 2026',
+        endDate: 'Mar 2028',
+        status: 'Current',
+        missedPayments: 0,
+        lastPayment: { date: 'Jun 5, 2026', amount: 52000 },
+      },
+      submissions: [
+        { label: 'Q2 progress report', status: 'Submitted', due: 'Jul 5, 2026' },
+        { label: 'June repayment slip', status: 'Submitted', due: 'Jun 5, 2026' },
+        { label: 'Sales & production log', status: 'Submitted', due: 'Jul 5, 2026' },
+        { label: 'Q3 progress report', status: 'Due soon', due: 'Oct 5, 2026' },
+      ],
+      riskAssessment: {
+        classification: 'No Risk Flag',
+        confidence: 91,
+        forPeriod: 'Q3 2026 (Jul-Sep)',
+        generatedOn: 'Jun 25, 2026',
+        contributors: [
+          {
+            indicator: 'On-time repayment history',
+            impact: 34,
+            direction: 'reduces-risk',
+            note: 'Zero missed amortizations since release.',
+          },
+          {
+            indicator: 'Sales growth vs. baseline',
+            impact: 28,
+            direction: 'reduces-risk',
+            note: '+46% gross sales over pre-implementation baseline.',
+          },
+          {
+            indicator: 'Equipment utilization',
+            impact: 19,
+            direction: 'reduces-risk',
+            note: 'Bottling line running near target capacity.',
+          },
+          {
+            indicator: 'Report timeliness',
+            impact: 12,
+            direction: 'reduces-risk',
+            note: 'All quarterly submissions filed on schedule.',
+          },
+        ],
+        reviewStatus: 'Reviewed',
+      },
+      concern: 'No critical concern. Enterprise is tracking above target on sales and repayment.',
+      recommendedAction:
+        'Maintain quarterly monitoring cadence. Endorse for possible SETUP renewal assessment at project completion.',
+    },
   },
   {
     id: 'P-211',
@@ -323,6 +505,112 @@ export const projectRecords: ProjectRecord[] = [
     dueDate: 'Jun 30, 2026',
     budget: 950000,
     used: 940000,
+    setup: {
+      assignedFocal: 'Joel Ramirez',
+      assignedStaff: 'Grace Villanueva',
+      sscpUnit: 'SSCP - Agri-Processing Cluster',
+      sector: 'Agriculture & Cold Chain',
+      msmeLevel: 'Small',
+      location: 'Banaybanay, Davao Oriental',
+      implementationStart: 'Nov 10, 2025',
+      implementationEnd: 'Nov 9, 2027',
+      durationMonths: 24,
+      reportingPeriod: 'Q2 2026 (Apr-Jun)',
+      targetProgress: 95,
+      latestVisit: {
+        date: 'May 28, 2026',
+        officer: 'Grace Villanueva',
+        status: 'For validation',
+      },
+      nextMonitoring: 'Jun 30, 2026',
+      indicators: [
+        {
+          label: 'Monthly gross sales',
+          baseline: 410000,
+          current: 356000,
+          target: 560000,
+          unit: 'PHP',
+          higherIsBetter: true,
+        },
+        {
+          label: 'Employment generated',
+          baseline: 12,
+          current: 10,
+          target: 18,
+          unit: 'workers',
+          higherIsBetter: true,
+        },
+        {
+          label: 'Production volume',
+          baseline: 9000,
+          current: 8100,
+          target: 13000,
+          unit: 'kg/mo',
+          higherIsBetter: true,
+        },
+        {
+          label: 'Equipment utilization',
+          baseline: 0,
+          current: 47,
+          target: 80,
+          unit: '%',
+          higherIsBetter: true,
+        },
+      ],
+      repayment: {
+        totalRefund: 950000,
+        refundedToDate: 285000,
+        monthlyAmortization: 39600,
+        startDate: 'Jan 2026',
+        endDate: 'Dec 2027',
+        status: 'Behind',
+        missedPayments: 2,
+        lastPayment: { date: 'Apr 8, 2026', amount: 39600 },
+      },
+      submissions: [
+        { label: 'Q2 progress report', status: 'Overdue', due: 'Jun 30, 2026' },
+        { label: 'May repayment slip', status: 'Overdue', due: 'May 8, 2026' },
+        { label: 'June repayment slip', status: 'Overdue', due: 'Jun 8, 2026' },
+        { label: 'Sales & production log', status: 'Overdue', due: 'Jun 30, 2026' },
+      ],
+      riskAssessment: {
+        classification: 'At Risk',
+        confidence: 88,
+        forPeriod: 'Q3 2026 (Jul-Sep)',
+        generatedOn: 'Jun 25, 2026',
+        contributors: [
+          {
+            indicator: 'Missed repayments',
+            impact: 38,
+            direction: 'increases-risk',
+            note: '2 consecutive missed amortizations since April.',
+          },
+          {
+            indicator: 'Declining sales vs. baseline',
+            impact: 26,
+            direction: 'increases-risk',
+            note: '-13% gross sales against pre-implementation baseline.',
+          },
+          {
+            indicator: 'Low equipment utilization',
+            impact: 21,
+            direction: 'increases-risk',
+            note: 'Cold storage running well below target capacity.',
+          },
+          {
+            indicator: 'Overdue submissions',
+            impact: 15,
+            direction: 'increases-risk',
+            note: 'Q2 report and 2 repayment slips unfiled.',
+          },
+        ],
+        reviewStatus: 'Intervention scheduled',
+      },
+      concern:
+        'Declining sales, underused equipment, and two missed amortizations. Enterprise reports intermittent power and market access issues.',
+      recommendedAction:
+        'Conduct priority site visit and technical consultation. Restructure repayment schedule and prepare intervention plan before Q3 monitoring.',
+    },
   },
   {
     id: 'P-208',
@@ -336,6 +624,112 @@ export const projectRecords: ProjectRecord[] = [
     dueDate: 'Aug 14, 2026',
     budget: 680000,
     used: 412000,
+    setup: {
+      assignedFocal: 'Ana Reyes',
+      assignedStaff: 'Kenneth Abella',
+      sscpUnit: 'SSCP - Food Processing Cluster',
+      sector: 'Coffee Processing',
+      msmeLevel: 'Micro',
+      location: 'Manay, Davao Oriental',
+      implementationStart: 'Mar 18, 2026',
+      implementationEnd: 'Mar 17, 2028',
+      durationMonths: 24,
+      reportingPeriod: 'Q2 2026 (Apr-Jun)',
+      targetProgress: 60,
+      latestVisit: {
+        date: 'Jun 12, 2026',
+        officer: 'Kenneth Abella',
+        status: 'Validated',
+      },
+      nextMonitoring: 'Aug 14, 2026',
+      indicators: [
+        {
+          label: 'Monthly gross sales',
+          baseline: 145000,
+          current: 198000,
+          target: 260000,
+          unit: 'PHP',
+          higherIsBetter: true,
+        },
+        {
+          label: 'Employment generated',
+          baseline: 4,
+          current: 6,
+          target: 9,
+          unit: 'workers',
+          higherIsBetter: true,
+        },
+        {
+          label: 'Production volume',
+          baseline: 480,
+          current: 720,
+          target: 1000,
+          unit: 'kg/mo',
+          higherIsBetter: true,
+        },
+        {
+          label: 'Equipment utilization',
+          baseline: 0,
+          current: 68,
+          target: 80,
+          unit: '%',
+          higherIsBetter: true,
+        },
+      ],
+      repayment: {
+        totalRefund: 680000,
+        refundedToDate: 198000,
+        monthlyAmortization: 28300,
+        startDate: 'May 2026',
+        endDate: 'Apr 2028',
+        status: 'Current',
+        missedPayments: 0,
+        lastPayment: { date: 'Jun 6, 2026', amount: 28300 },
+      },
+      submissions: [
+        { label: 'Q2 progress report', status: 'Submitted', due: 'Jul 14, 2026' },
+        { label: 'June repayment slip', status: 'Submitted', due: 'Jun 6, 2026' },
+        { label: 'Sales & production log', status: 'Due soon', due: 'Aug 14, 2026' },
+        { label: 'Q3 progress report', status: 'Due soon', due: 'Oct 14, 2026' },
+      ],
+      riskAssessment: {
+        classification: 'No Risk Flag',
+        confidence: 79,
+        forPeriod: 'Q3 2026 (Jul-Sep)',
+        generatedOn: 'Jun 25, 2026',
+        contributors: [
+          {
+            indicator: 'Sales growth vs. baseline',
+            impact: 31,
+            direction: 'reduces-risk',
+            note: '+37% gross sales over pre-implementation baseline.',
+          },
+          {
+            indicator: 'On-time repayment history',
+            impact: 27,
+            direction: 'reduces-risk',
+            note: 'All amortizations paid on schedule.',
+          },
+          {
+            indicator: 'Production ramp-up',
+            impact: 18,
+            direction: 'reduces-risk',
+            note: 'Output rising steadily toward target.',
+          },
+          {
+            indicator: 'Equipment utilization gap',
+            impact: 14,
+            direction: 'increases-risk',
+            note: 'Utilization still 12 pts below target — monitor next quarter.',
+          },
+        ],
+        reviewStatus: 'Pending focal review',
+      },
+      concern:
+        'Progress on track. Equipment utilization slightly below target as the enterprise scales up market demand.',
+      recommendedAction:
+        'Continue standard quarterly monitoring. Provide market-linkage assistance to lift utilization toward target.',
+    },
   },
   {
     id: 'P-203',
@@ -349,6 +743,110 @@ export const projectRecords: ProjectRecord[] = [
     dueDate: 'May 30, 2026',
     budget: 2100000,
     used: 2070000,
+    setup: {
+      assignedFocal: 'Ana Reyes',
+      assignedStaff: 'Grace Villanueva',
+      sscpUnit: 'SSCP - Metals & Engineering Cluster',
+      sector: 'Furniture & Woodcraft',
+      msmeLevel: 'Medium',
+      location: 'Lupon, Davao Oriental',
+      implementationStart: 'Jun 1, 2024',
+      implementationEnd: 'May 30, 2026',
+      durationMonths: 24,
+      reportingPeriod: 'Q2 2026 (Apr-Jun) — Final',
+      targetProgress: 100,
+      latestVisit: {
+        date: 'May 26, 2026',
+        officer: 'Grace Villanueva',
+        status: 'Validated',
+      },
+      nextMonitoring: 'Completed — for repayment close-out',
+      indicators: [
+        {
+          label: 'Monthly gross sales',
+          baseline: 620000,
+          current: 1040000,
+          target: 950000,
+          unit: 'PHP',
+          higherIsBetter: true,
+        },
+        {
+          label: 'Employment generated',
+          baseline: 18,
+          current: 29,
+          target: 26,
+          unit: 'workers',
+          higherIsBetter: true,
+        },
+        {
+          label: 'Production volume',
+          baseline: 240,
+          current: 410,
+          target: 380,
+          unit: 'units/mo',
+          higherIsBetter: true,
+        },
+        {
+          label: 'Equipment utilization',
+          baseline: 0,
+          current: 91,
+          target: 85,
+          unit: '%',
+          higherIsBetter: true,
+        },
+      ],
+      repayment: {
+        totalRefund: 2100000,
+        refundedToDate: 2100000,
+        monthlyAmortization: 87500,
+        startDate: 'Aug 2024',
+        endDate: 'May 2026',
+        status: 'Fully paid',
+        missedPayments: 0,
+        lastPayment: { date: 'May 5, 2026', amount: 87500 },
+      },
+      submissions: [
+        { label: 'Final progress report', status: 'Submitted', due: 'May 30, 2026' },
+        { label: 'Terminal repayment slip', status: 'Submitted', due: 'May 5, 2026' },
+        { label: 'Project completion report', status: 'Submitted', due: 'May 30, 2026' },
+      ],
+      riskAssessment: {
+        classification: 'No Risk Flag',
+        confidence: 96,
+        forPeriod: 'Project completion',
+        generatedOn: 'May 27, 2026',
+        contributors: [
+          {
+            indicator: 'Full repayment completed',
+            impact: 40,
+            direction: 'reduces-risk',
+            note: 'Refund obligation settled in full and on time.',
+          },
+          {
+            indicator: 'Sales exceeded target',
+            impact: 30,
+            direction: 'reduces-risk',
+            note: 'Gross sales at 109% of target commitment.',
+          },
+          {
+            indicator: 'Employment above target',
+            impact: 16,
+            direction: 'reduces-risk',
+            note: '29 jobs generated vs. 26 committed.',
+          },
+          {
+            indicator: 'High equipment utilization',
+            impact: 10,
+            direction: 'reduces-risk',
+            note: 'CNC mill sustained above target utilization.',
+          },
+        ],
+        reviewStatus: 'Reviewed',
+      },
+      concern: 'None. Enterprise met all technical, financial, and repayment commitments.',
+      recommendedAction:
+        'Confirm project completion with the Provincial Director. Strong candidate for SETUP renewal / scale-up.',
+    },
   },
   {
     id: 'P-198',

@@ -2,17 +2,26 @@ import { useState, type ReactNode } from "react";
 import {
   Activity,
   AlertTriangle,
+  ArrowDownRight,
+  ArrowUpRight,
   Bell,
+  Brain,
   Building2,
   CalendarDays,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   CircleDollarSign,
+  ClipboardList,
   Gauge,
   MapPin,
+  ShieldAlert,
+  ShieldCheck,
   Target,
+  TrendingUp,
+  UserCog,
   Users,
+  Wallet,
 } from "lucide-react";
 
 import { AdminPageHeader } from "../../components/admin/AdminPageHeader";
@@ -30,11 +39,13 @@ import {
   type GiaMonitoringDetails,
   type Program,
   type ProjectRecord,
+  type SetupMonitoringDetails,
 } from "../../data/admin";
 import { getProjects } from "../../services/applicationStore";
 import { cn } from "../../utils/cn";
 
 type GiaProject = ProjectRecord & { gia: GiaMonitoringDetails };
+type SetupProject = ProjectRecord & { setup: SetupMonitoringDetails };
 
 const setupProjectLocations: Record<string, string> = {
   "P-187": "Tarragona, Davao Oriental",
@@ -148,6 +159,10 @@ function financialProgress(project: ProjectRecord): number {
 
 function isGiaProject(project: ProjectRecord): project is GiaProject {
   return project.program === "GIA" && project.gia !== undefined;
+}
+
+function isSetupProject(project: ProjectRecord): project is SetupProject {
+  return project.program === "SETUP" && project.setup !== undefined;
 }
 
 function projectLocation(project: ProjectRecord): string {
@@ -461,69 +476,445 @@ function ProjectDetailsModal({
   );
 }
 
+function SectionCard({
+  children,
+  description,
+  icon: Icon,
+  title,
+}: {
+  children: ReactNode;
+  description?: string;
+  icon: typeof Building2;
+  title: string;
+}) {
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-5">
+      <div className="flex items-center gap-2">
+        <Icon className="size-5 text-[#0f53b7]" />
+        <div>
+          <h3 className="font-black text-[#073b82]">{title}</h3>
+          {description ? (
+            <p className="mt-0.5 text-xs text-slate-500">{description}</p>
+          ) : null}
+        </div>
+      </div>
+      <div className="mt-5">{children}</div>
+    </section>
+  );
+}
+
+function submissionTone(
+  status: SetupMonitoringDetails["submissions"][number]["status"],
+): StatusTone {
+  if (status === "Overdue") return "danger";
+  if (status === "Due soon") return "warning";
+  return "success";
+}
+
+function SetupIndicatorRow({
+  indicator,
+}: {
+  indicator: SetupMonitoringDetails["indicators"][number];
+}) {
+  const formatValue = (value: number) =>
+    indicator.unit === "PHP"
+      ? formatCompactCurrency(value)
+      : `${value.toLocaleString("en-PH")}${indicator.unit === "%" ? "%" : ""}`;
+  const unitLabel = indicator.unit === "PHP" || indicator.unit === "%" ? "" : ` ${indicator.unit}`;
+  const attainment = Math.round((indicator.current / Math.max(indicator.target, 1)) * 100);
+  const delta = indicator.current - indicator.baseline;
+  const favorable = indicator.higherIsBetter ? delta >= 0 : delta <= 0;
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-[#f8fbff] p-4">
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-sm font-black text-slate-800">{indicator.label}</p>
+        <span
+          className={cn(
+            "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-black",
+            favorable ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-600",
+          )}
+        >
+          {favorable ? (
+            <ArrowUpRight className="size-3.5" />
+          ) : (
+            <ArrowDownRight className="size-3.5" />
+          )}
+          {delta >= 0 ? "+" : "−"}
+          {formatValue(Math.abs(delta))}
+          {unitLabel}
+        </span>
+      </div>
+      <div className="mt-3 flex items-center gap-4 text-xs font-semibold text-slate-500">
+        <span>
+          Baseline{" "}
+          <span className="text-slate-700">{formatValue(indicator.baseline)}{unitLabel}</span>
+        </span>
+        <span aria-hidden>→</span>
+        <span>
+          Current{" "}
+          <span className="font-black text-[#073b82]">{formatValue(indicator.current)}{unitLabel}</span>
+        </span>
+      </div>
+      <div className="mt-3">
+        <ProgressBar
+          tone={attainment >= 100 ? "green" : attainment >= 60 ? "blue" : "red"}
+          value={attainment}
+        />
+      </div>
+      <p className="mt-2 text-xs text-slate-500">
+        {attainment}% of target ({formatValue(indicator.target)}{unitLabel})
+      </p>
+    </div>
+  );
+}
+
 function SetupProjectDetailsModal({
   onClose,
   project,
 }: {
   onClose: () => void;
-  project: ProjectRecord;
+  project: SetupProject;
 }) {
+  const setup = project.setup;
   const utilization = financialProgress(project);
+  const atRisk = setup.riskAssessment.classification === "At Risk";
+  const repaymentPct = Math.round(
+    (setup.repayment.refundedToDate / Math.max(setup.repayment.totalRefund, 1)) * 100,
+  );
+  const progressGap = project.progress - setup.targetProgress;
 
   return (
     <ModalShell
-      description={`${project.id} · SETUP implementation monitoring`}
+      description={`${project.id} · ${setup.reportingPeriod} · SETUP implementation & repayment monitoring`}
       footer={
-        <div className="flex justify-end">
-          <button
-            className="h-10 rounded-lg px-4 text-sm font-bold text-slate-600 transition hover:bg-slate-100"
-            onClick={onClose}
-            type="button"
-          >
-            Close
-          </button>
+        <div className="flex flex-col-reverse items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs font-semibold text-slate-500">
+            Monitored by {setup.assignedFocal} · {setup.sscpUnit}
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              className="h-10 rounded-lg px-4 text-sm font-bold text-slate-600 transition hover:bg-slate-100"
+              onClick={onClose}
+              type="button"
+            >
+              Close
+            </button>
+            <button
+              className="h-10 rounded-lg bg-[#0f53b7] px-4 text-sm font-bold text-white transition hover:bg-[#0c4699]"
+              type="button"
+            >
+              Record follow-up
+            </button>
+          </div>
         </div>
       }
       onClose={onClose}
-      title={project.title}
-      width="lg"
+      title={`${project.enterprise} — ${project.title}`}
+      width="xl"
     >
       <div className="space-y-5">
-        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <SummaryCard
-            detail="Current implementation progress"
+            detail={`Target this period: ${setup.targetProgress}%`}
             label="Physical progress"
             value={`${project.progress}%`}
           />
+          <div
+            className={cn(
+              "rounded-xl border p-4",
+              atRisk ? "border-red-200 bg-red-50/70" : "border-emerald-200 bg-emerald-50/70",
+            )}
+          >
+            <p className="text-xs font-black uppercase tracking-[0.08em] text-slate-400">
+              Risk classification
+            </p>
+            <p
+              className={cn(
+                "mt-2 flex items-center gap-1.5 text-lg font-black",
+                atRisk ? "text-red-600" : "text-emerald-700",
+              )}
+            >
+              {atRisk ? (
+                <ShieldAlert className="size-5" />
+              ) : (
+                <ShieldCheck className="size-5" />
+              )}
+              {setup.riskAssessment.classification}
+            </p>
+            <p className="mt-1 text-xs leading-5 text-slate-500">
+              Random Forest · {setup.riskAssessment.confidence}% confidence
+            </p>
+          </div>
           <SummaryCard
-            detail={`${formatCurrency(project.used)} utilized`}
-            label="Fund utilization"
-            value={`${utilization}%`}
+            detail={`${formatCompactCurrency(setup.repayment.refundedToDate)} of ${formatCompactCurrency(setup.repayment.totalRefund)}`}
+            label={`Repayment · ${setup.repayment.status}`}
+            value={`${repaymentPct}%`}
           />
           <SummaryCard
-            detail="Approved project support"
-            label="Approved budget"
-            value={formatCompactCurrency(project.budget)}
-          />
-          <SummaryCard
-            detail={`Next monitoring: ${project.dueDate}`}
-            label="Status"
-            value={projectStatus(project)}
+            detail={`Assigned focal: ${setup.assignedFocal}`}
+            label="Next monitoring"
+            value={setup.nextMonitoring}
           />
         </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center gap-2">
-            <Building2 className="size-5 text-[#0f53b7]" />
-            <h3 className="font-black text-[#073b82]">Project profile</h3>
-          </div>
-          <div className="mt-5 grid gap-x-8 gap-y-5 md:grid-cols-2">
+        <SectionCard icon={Building2} title="Enterprise & assignment profile">
+          <div className="grid gap-x-8 gap-y-5 md:grid-cols-2 xl:grid-cols-3">
             <DetailField label="Enterprise" value={project.enterprise} />
-            <DetailField label="Project manager" value={project.manager} />
-            <DetailField label="Compliance" value={project.compliance} />
+            <DetailField label="MSME level" value={setup.msmeLevel} />
+            <DetailField label="Sector" value={setup.sector} />
+            <DetailField label="Location" value={setup.location} />
             <DetailField
-              label="Approved budget"
+              label="Assigned SSCP focal"
+              value={
+                <span className="inline-flex items-center gap-1.5">
+                  <UserCog className="size-4 text-[#0f53b7]" />
+                  {setup.assignedFocal}
+                </span>
+              }
+            />
+            <DetailField label="Assigned project staff" value={setup.assignedStaff} />
+            <DetailField
+              label="Approved SETUP fund"
               value={formatCurrency(project.budget)}
+            />
+            <DetailField
+              label="Implementation period"
+              value={`${setup.implementationStart} – ${setup.implementationEnd} (${setup.durationMonths} mos)`}
+            />
+            <DetailField
+              label="Latest validation visit"
+              value={`${setup.latestVisit.date} · ${setup.latestVisit.status}`}
+            />
+          </div>
+        </SectionCard>
+
+        <section className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(300px,0.8fr)]">
+          <SectionCard
+            description={`Quarterly monitoring · ${setup.reportingPeriod}`}
+            icon={Target}
+            title="Implementation progress"
+          >
+            <div className="rounded-xl bg-[#f8fbff] p-4">
+              <div className="flex items-end justify-between gap-4">
+                <div>
+                  <p className="text-2xl font-black text-slate-900">
+                    {project.progress}%
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    against {setup.targetProgress}% target this period
+                  </p>
+                </div>
+                <p
+                  className={cn(
+                    "text-xs font-black",
+                    progressGap < 0 ? "text-red-600" : "text-emerald-700",
+                  )}
+                >
+                  {progressGap < 0
+                    ? `${Math.abs(progressGap)} pts behind`
+                    : `${progressGap} pts on/ahead`}
+                </p>
+              </div>
+              <div className="mt-3">
+                <ProgressBar
+                  tone={progressGap < 0 ? "red" : "blue"}
+                  value={project.progress}
+                />
+              </div>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <DetailField
+                label="Fund utilization"
+                value={`${utilization}% (${formatCompactCurrency(project.used)})`}
+              />
+              <DetailField
+                label="Compliance"
+                value={project.compliance}
+              />
+            </div>
+          </SectionCard>
+
+          <SectionCard icon={Wallet} title="Repayment monitoring">
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <p className="text-2xl font-black text-slate-900">
+                  {formatCompactCurrency(setup.repayment.refundedToDate)}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  of {formatCompactCurrency(setup.repayment.totalRefund)} refundable
+                </p>
+              </div>
+              <StatusPill
+                tone={
+                  setup.repayment.status === "Behind"
+                    ? "danger"
+                    : setup.repayment.status === "Fully paid"
+                      ? "success"
+                      : "info"
+                }
+              >
+                {setup.repayment.status}
+              </StatusPill>
+            </div>
+            <div className="mt-3">
+              <ProgressBar
+                tone={setup.repayment.status === "Behind" ? "red" : "green"}
+                value={repaymentPct}
+              />
+            </div>
+            <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
+              <DetailField
+                label="Monthly amortization"
+                value={formatCurrency(setup.repayment.monthlyAmortization)}
+              />
+              <DetailField
+                label="Missed payments"
+                value={
+                  <span className={setup.repayment.missedPayments > 0 ? "text-red-600" : undefined}>
+                    {setup.repayment.missedPayments}
+                  </span>
+                }
+              />
+              <DetailField
+                label="Schedule"
+                value={`${setup.repayment.startDate} – ${setup.repayment.endDate}`}
+              />
+              <DetailField
+                label="Last payment"
+                value={`${setup.repayment.lastPayment.date} · ${formatCompactCurrency(setup.repayment.lastPayment.amount)}`}
+              />
+            </div>
+          </SectionCard>
+        </section>
+
+        <SectionCard
+          description="Baseline vs. current — the indicators the Random Forest model evaluates."
+          icon={TrendingUp}
+          title="MSME performance indicators"
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            {setup.indicators.map((indicator) => (
+              <SetupIndicatorRow indicator={indicator} key={indicator.label} />
+            ))}
+          </div>
+        </SectionCard>
+
+        <SectionCard icon={ClipboardList} title="Compliance & submissions">
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {setup.submissions.map((submission) => (
+              <li
+                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-[#f8fbff] px-4 py-3"
+                key={submission.label}
+              >
+                <div>
+                  <p className="text-sm font-bold text-slate-800">
+                    {submission.label}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Due {submission.due}
+                  </p>
+                </div>
+                <StatusPill tone={submissionTone(submission.status)}>
+                  {submission.status}
+                </StatusPill>
+              </li>
+            ))}
+          </ul>
+        </SectionCard>
+
+        <section
+          className={cn(
+            "rounded-2xl border p-5",
+            atRisk ? "border-red-200 bg-red-50/60" : "border-emerald-200 bg-emerald-50/60",
+          )}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Brain className={cn("size-5", atRisk ? "text-red-600" : "text-emerald-700")} />
+              <div>
+                <h3 className="font-black text-slate-900">
+                  Intervention-risk assessment
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Random Forest prediction for {setup.riskAssessment.forPeriod} · generated {setup.riskAssessment.generatedOn}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-black text-white",
+                  atRisk ? "bg-red-600" : "bg-emerald-600",
+                )}
+              >
+                {atRisk ? (
+                  <ShieldAlert className="size-4" />
+                ) : (
+                  <ShieldCheck className="size-4" />
+                )}
+                {setup.riskAssessment.classification}
+              </span>
+              <span className="rounded-lg bg-white px-3 py-1.5 text-sm font-black text-slate-700 shadow-sm">
+                {setup.riskAssessment.confidence}%
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4">
+            <p className="text-xs font-black uppercase tracking-[0.08em] text-slate-400">
+              Top contributing indicators (TreeSHAP)
+            </p>
+            <div className="mt-4 space-y-3.5">
+              {setup.riskAssessment.contributors.map((contributor) => {
+                const increases = contributor.direction === "increases-risk";
+                return (
+                  <div key={contributor.indicator}>
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="flex items-center gap-1.5 text-sm font-bold text-slate-700">
+                        {increases ? (
+                          <ArrowUpRight className="size-3.5 text-red-500" />
+                        ) : (
+                          <ArrowDownRight className="size-3.5 text-emerald-600" />
+                        )}
+                        {contributor.indicator}
+                      </p>
+                      <span
+                        className={cn(
+                          "text-xs font-black",
+                          increases ? "text-red-600" : "text-emerald-700",
+                        )}
+                      >
+                        {contributor.impact}%
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={cn(
+                          "h-full rounded-full",
+                          increases ? "bg-red-500" : "bg-emerald-500",
+                        )}
+                        style={{ width: `${contributor.impact}%` }}
+                      />
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">{contributor.note}</p>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">
+              Model output supports personnel judgment only. Review status:{" "}
+              <span className="font-black text-slate-700">
+                {setup.riskAssessment.reviewStatus}
+              </span>
+            </p>
+          </div>
+
+          <div className="mt-5 grid gap-x-8 gap-y-5 md:grid-cols-2">
+            <DetailField label="Focal concern / finding" value={setup.concern} />
+            <DetailField
+              label="Recommended follow-up / intervention"
+              value={setup.recommendedAction}
             />
           </div>
         </section>
@@ -1099,7 +1490,7 @@ export function MonitoringPage() {
           onClose={() => setSelectedProject(null)}
           project={selectedProject}
         />
-      ) : selectedProject ? (
+      ) : selectedProject && isSetupProject(selectedProject) ? (
         <SetupProjectDetailsModal
           onClose={() => setSelectedProject(null)}
           project={selectedProject}
